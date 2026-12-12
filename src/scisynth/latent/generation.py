@@ -19,7 +19,8 @@ with app.setup(hide_code=True):
     from scisynth.testing.invariants import check_observation, observations_equal
     from scisynth.viz import plot, plot_observations
 
-    from scisynth.latent.primatives import ellipse_mask, rectangle_mask, apply_mask, flatten_masks
+    from scisynth.latent.primatives import ellipse_mask, rectangle_mask, polygon_mask, voronoi_mask, apply_mask, flatten_masks, uniform_field, ternarize, gaussian_blur
+    from scisynth.latent.primatives import majority_filter as cull
 
 
 @app.cell
@@ -30,8 +31,8 @@ def _():
     simpleLatent = generator.realize(seed=17)
     newLatent = generator.realize(seed=27)
 
-    noises = [generator.realize(seed=s) for s in [1,2,3,5,8,13,21,34,55]]
-    sounds = [longGen.realize(seed=s) for s in [1,2,3,5,8,13,21,34,55]]
+    noises = [generator.realize(seed=s) for s in range(100)]
+    sounds = [longGen.realize(seed=s) for s in range(100)]
 
     fields = noises[0:3]
     correlation = [[1.0,.8,.0],[.8,1.0,.0],[.0,.0,1.0]]
@@ -41,43 +42,15 @@ def _():
     ellipseLatent = ellipse_mask(domain, (200,100), (50,25), (30,15), order=1)
 
     complicatedLatent = apply_mask(ellipseLatent, simpleLatent, newLatent)
-    return (
-        complicatedLatent,
-        convolutedLatent,
-        domain,
-        ellipseLatent,
-        noises,
-        rectangleLatent,
-        simpleLatent,
-        sounds,
-    )
+    return domain, noises, sounds
 
 
 @app.cell
-def _(
-    complicatedLatent,
-    convolutedLatent,
-    ellipseLatent,
-    rectangleLatent,
-    simpleLatent,
-):
+def _():
     xBound,yBound = 150,60
 
     grid = sy.GridSampler(shape=(xBound,yBound))
     pnts = sy.PointSampler(n=xBound*yBound)
-
-    mo.vstack([
-        mo.ui.plotly(grid.plot(simpleLatent)),
-        mo.ui.plotly(pnts.plot(simpleLatent)),
-        mo.ui.plotly(grid.plot(convolutedLatent)),
-        mo.ui.plotly(pnts.plot(convolutedLatent)),
-        mo.ui.plotly(grid.plot(rectangleLatent)),
-        mo.ui.plotly(pnts.plot(rectangleLatent)),
-        mo.ui.plotly(grid.plot(ellipseLatent)),
-        mo.ui.plotly(pnts.plot(ellipseLatent)),
-        mo.ui.plotly(grid.plot(complicatedLatent)),
-        mo.ui.plotly(pnts.plot(complicatedLatent))
-    ])
     return grid, pnts
 
 
@@ -128,6 +101,71 @@ def _(domain, grid, noises, pnts, sounds):
         mo.ui.plotly(grid.plot(ufoMask)),
         mo.ui.plotly(grid.plot(ufoLatent)),
         mo.ui.plotly(pnts.plot(ufoLatent))
+    ])
+    return
+
+
+@app.cell
+def _(domain, grid, noises, sounds):
+    starPoints = [(20,10),(50,40),(80,10),(10,30),(90,30)]
+    voronoiFields = [uniform_field(domain, 2.3), uniform_field(domain, -3.14), noises[2], noises[3], sounds[2]]
+
+    fivePointStar = polygon_mask(domain, (200,200), starPoints)
+    starLatent = apply_mask(fivePointStar, noises[2], sounds[3])
+
+    voronoiStar = voronoi_mask(domain, (200,200), starPoints, voronoiFields)
+
+    mo.vstack([
+        mo.ui.plotly(grid.plot(fivePointStar)),
+        mo.ui.plotly(grid.plot(starLatent)),
+        mo.ui.plotly(grid.plot(voronoiStar))
+    ])
+    return (fivePointStar,)
+
+
+@app.cell
+def _(grid, sounds):
+    sampled = ternarize(sounds[0], 0)
+    resampled = ternarize(sounds[0], 1)
+    reresampled = ternarize(sounds[0], 2)
+
+    mo.vstack([
+        mo.ui.plotly(grid.plot(sampled)),
+        mo.ui.plotly(grid.plot(resampled)),
+        mo.ui.plotly(grid.plot(reresampled))
+    ])
+    return
+
+
+@app.cell
+def _(fivePointStar, grid):
+    blurryStar = gaussian_blur(fivePointStar,(3,3))
+    sampledStar = ternarize(blurryStar)
+    cleanedStar = cull(sampledStar, 1, 5)
+
+    plots = [
+        grid.plot(fivePointStar).update_layout(title="Polygon Drawing"),
+        grid.plot(blurryStar).update_layout(title="Gaussian Blur"),
+        grid.plot(sampledStar).update_layout(title="Stochiastic Ternarization"),
+        grid.plot(cleanedStar).update_layout(title="Majority Sampled")
+    ]
+
+    plots = [plot.update_layout(
+                            showlegend=False,
+                            xaxis_visible=False,
+                            yaxis_visible=False,
+                            margin=dict(l=2, r=2, t=30, b=2),
+                            height=360)
+                        .update_traces(
+                            marker_showscale=False,
+                            selector={"type": "scatter"}
+                        ) for plot in plots]
+
+    plots = [mo.ui.plotly(plot) for plot in plots]
+
+    mo.vstack([
+        mo.hstack(plots[:2], widths="equal"),
+        mo.hstack(plots[2:], widths="equal"),
     ])
     return
 
