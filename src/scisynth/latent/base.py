@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Literal, Protocol, ClassVar, runtime_checkable
 
 from ..core._types import FloatArray
 from ..core.component import Component
@@ -27,8 +27,7 @@ class Latent(Protocol):
         The space the latent lives in.
     """
 
-    @property
-    def kind(self) -> Kind: ...
+    kind : ClassVar[Kind]
 
     @property
     def domain(self) -> Domain: ...
@@ -121,7 +120,7 @@ class LatentPlotMixin:
         from ..viz import plot_latent
 
         return plot_latent(
-            self,  # type: ignore[arg-type]
+            self,  # type: ignore
             kind=kind,
             **kwargs,
         )
@@ -145,11 +144,11 @@ class FieldOps(LatentPlotMixin):
 
         if not _is_latent_like(other):
             return NotImplemented
-        return Sum(self, other)  # type: ignore[arg-type]
+        return Sum(self, other)  # type: ignore
 
     def __mul__(self, other: FieldLatent) -> Product:
         from .compose import Product
 
         if not _is_latent_like(other):
             return NotImplemented
-        return Product(self, other)  # type: ignore[arg-type]
+        return Product(self, other)  # type: ignore
