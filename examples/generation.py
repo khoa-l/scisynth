@@ -19,8 +19,16 @@ with app.setup(hide_code=True):
     from scisynth.testing.invariants import check_observation, observations_equal
     from scisynth.viz import plot, plot_observations
 
-    from scisynth.latent.primatives import ellipse_mask, rectangle_mask, polygon_mask, voronoi_mask, apply_mask, flatten_masks, uniform_field, ternarize, gaussian_blur
+    from scisynth.latent.primatives import ellipse_mask, rectangle_mask, polygon_mask, voronoi_mask, apply_mask, flatten_masks, uniform_field, ternarize, gaussian_blur, interpolate, in_domain
     from scisynth.latent.primatives import majority_filter as cull
+
+    def jank(source: sy.FieldLatent, resolution=(200,200)):
+        in_domain(source.domain, resolution)
+        return gaussian_blur(cull(ternarize(interpolate(source, resolution))),(3,3))
+
+    def perturb(source: sy.FieldLatent, resolution=(200,200)):
+        in_domain(source.domain, resolution)
+        return cull(ternarize(gaussian_blur(interpolate(source, resolution), (3,3))))
 
 
 @app.cell
@@ -108,7 +116,7 @@ def _(domain, grid, noises, pnts, sounds):
 @app.cell
 def _(domain, grid, noises, sounds):
     starPoints = [(20,10),(50,40),(80,10),(10,30),(90,30)]
-    voronoiFields = [uniform_field(domain, 2.3), uniform_field(domain, -3.14), noises[2], noises[3], sounds[2]]
+    voronoiFields = [uniform_field(domain, (1,1), 2.3), uniform_field(domain, (1,1), -3.14), noises[2], noises[3], sounds[2]]
 
     fivePointStar = polygon_mask(domain, (200,200), starPoints)
     starLatent = apply_mask(fivePointStar, noises[2], sounds[3])
@@ -166,6 +174,20 @@ def _(fivePointStar, grid):
     mo.vstack([
         mo.hstack(plots[:2], widths="equal"),
         mo.hstack(plots[2:], widths="equal"),
+    ])
+    return
+
+
+@app.cell
+def _(domain, grid, noises):
+    diamond = rectangle_mask(domain, (1000,1000), (25,20), (10,10), 1.0)
+    noisy = noises[0] + noises[1] + noises[2] + noises[3] + noises[5]
+    hotspots = jank(jank(noisy))
+
+
+    mo.vstack([
+        mo.ui.plotly(grid.plot(diamond)),
+        mo.ui.plotly(grid.plot(hotspots))
     ])
     return
 
